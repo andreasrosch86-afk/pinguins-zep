@@ -104,6 +104,22 @@ def farbe(s):
     return "sieg" if d > 0 else "niederlage" if d < 0 else ""
 
 
+def startseite(spiele, heute):
+    """Die drei nächsten Spiele und die drei letzten Resultate als Tabellenzeilen."""
+    e = html.escape
+    tag = lambda s: datetime.strptime(s[0].split(", ")[-1], "%d.%m.%Y").date()
+    spiele = sorted(spiele, key=tag)
+    offen = [s for s in spiele if not s[6] and tag(s) >= heute][:3]
+    fertig = [s for s in spiele if s[6]][-3:][::-1]
+    wann = lambda s: f"<td><b>{e(s[0])}</b><br>{e(s[1])}, {e(s[5])}</td>"
+    gegner = lambda s: "Heimspiel gegen " + e(s[4]) if s[3] == TEAM else "Auswärts gegen " + e(s[3])
+    naechste = "".join(f"<tr>{wann(s)}<td>{gegner(s)}</td></tr>" for s in offen)
+    letzte = "".join(f'<tr>{wann(s)}<td>{e(s[3])} –<br>{e(s[4])}</td><td class="res {farbe(s)}">'
+                     f'{e(s[6].replace(" ", ""))}</td></tr>' for s in fertig)
+    return (naechste or "<tr><td>Zurzeit sind keine weiteren Spiele angesetzt.</td></tr>",
+            letzte or "<tr><td>Noch keine Resultate in dieser Saison.</td></tr>")
+
+
 def tabelle(kopf, zeilen, klasse):
     e = html.escape
     k = "".join(f"<th>{e(x)}</th>" for x in kopf)
@@ -122,7 +138,8 @@ def seite(gruppe, rang, strafen, spiele, jetzt):
     st = tabelle(["Rang", "Team", "Sp", "2'", "5'", "10'", "Spiel", "Total"],
                  [[z[0], z[1], z[2], z[6], z[7], z[8], z[9], z[4]] for z in strafen], "zahlen")
     ort = 'Quelle: <a href="https://www.zep.ch/index.php?target=saison" target="_blank" rel="noopener">zep.ch</a>'
-    return VORLAGE.format(gruppe=e(gruppe), spiele=sp, rang=rt, strafen=st,
+    naechste, letzte = startseite(spiele, jetzt.date())
+    return VORLAGE.format(gruppe=e(gruppe), naechste=naechste, letzte=letzte, spiele=sp, rang=rt, strafen=st,
                           stand=f"{ort}, Stand {jetzt:%d.%m.%Y, %H:%M} Uhr, ohne Gewähr.")
 
 
@@ -132,7 +149,8 @@ VORLAGE = """<!DOCTYPE html>
 <style>
 *{{box-sizing:border-box}}
 body{{margin:0;background:#fff;color:#101a30;font:16px/1.5 Arial,Helvetica,sans-serif}}
-section{{display:none}}body.alle section,section.zeigen{{display:block}}
+section{{display:none}}body.alle section,section.zeigen{{display:block}}body.alle #start{{display:none}}
+.spalten{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:28px 40px}}
 h2{{font-size:26px;line-height:1.15;margin:0 0 12px;color:#0b3d9c}}
 body.alle section+section{{margin-top:32px}}
 .rolle{{overflow-x:auto}}table{{border-collapse:collapse;width:100%}}
@@ -144,6 +162,7 @@ th{{font-size:14px;color:#4a5670}}td b{{white-space:nowrap}}
 .stand{{font-size:13px;color:#4a5670;margin:10px 0 0}}a{{color:#0b3d9c}}
 @media(max-width:520px){{body{{font-size:14px}}.zahlen th,.zahlen td{{padding-right:4px;font-size:13px}}}}
 </style></head><body class="alle">
+<section id="start"><div class="spalten"><div><h2>Nächste Spiele</h2><table><tbody>{naechste}</tbody></table></div><div><h2>Letzte Resultate</h2><table><tbody>{letzte}</tbody></table></div></div><p class="stand">{stand}</p></section>
 <section id="spiele"><h2>Spiele und Resultate</h2><div class="rolle"><table><thead><tr><th>Datum</th><th>Spiel</th><th>Resultat</th></tr></thead><tbody>{spiele}</tbody></table></div><p class="stand">{stand}</p></section>
 <section id="rangliste"><h2>Rangliste {gruppe}</h2>{rang}<p class="stand">{stand}</p></section>
 <section id="strafen"><h2>Strafen {gruppe}</h2>{strafen}<p class="stand">Anzahl Strafen nach Dauer, Total in Minuten. Rang 1 hat am wenigsten. {stand}</p></section>

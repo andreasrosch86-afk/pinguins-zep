@@ -21,7 +21,7 @@ Element **Widget/HTML** einfügen:
 <iframe src="https://andreasrosch86-afk.github.io/pinguins-zep/?zeige=spiele" title="Spiele und Resultate" style="width:100%;height:1150px;border:0" loading="lazy"></iframe>
 ```
 
-`zeige=` kann `spiele`, `rangliste` oder `strafen` sein. Höhe für Rangliste und Strafen: je etwa 560px.
+`zeige=` kann `start` (nächste Spiele und letzte Resultate), `spiele`, `rangliste` oder `strafen` sein. Höhe für Rangliste und Strafen: je etwa 560px.
 
 ## Wenn etwas nicht stimmt
 
