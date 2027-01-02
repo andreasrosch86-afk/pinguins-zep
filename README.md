@@ -23,6 +23,12 @@ Element **Widget/HTML** einfügen:
 
 `zeige=` kann `start` (nächste Spiele und letzte Resultate), `spiele`, `rangliste` oder `strafen` sein. Höhe für Rangliste und Strafen: je etwa 560px.
 
+## Kalender zum Abonnieren
+
+`docs/pinguins.ics` enthält alle Spiele der Saison und wird jede Nacht mit erneuert.
+Adresse: `https://andreasrosch86-afk.github.io/pinguins-zep/pinguins.ics`
+Verschobene Spiele werden beim Abonnenten verschoben, nicht doppelt eingetragen.
+
 ## Wenn etwas nicht stimmt
 
 - **Daten veraltet:** unter Actions den letzten Lauf ansehen. Bei Rot steht die Ursache im Schritt «Daten holen». Die alte Seite bleibt samt Datum online.
