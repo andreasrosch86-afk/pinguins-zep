@@ -1,4 +1,5 @@
-"""Holt Spielplan, Rangliste und Strafen der Pinguins von zep.ch und schreibt docs/index.html.
+"""Holt Spielplan, Rangliste und Strafen der Pinguins von zep.ch und schreibt docs/index.html
+sowie den Kalender docs/pinguins.ics.
 
 Nur Python-Standardbibliothek. Bei jedem Fehler bricht das Programm ab, ohne die
 bestehende Seite zu überschreiben: der letzte Stand samt Datum bleibt sichtbar.
@@ -8,7 +9,7 @@ import re
 import sys
 import time
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -16,6 +17,7 @@ TEAM = "The Pinguins"
 BASIS = "https://www.zep.ch/index.php?target=saison"
 PAUSE = 3  # Sekunden zwischen Abrufen, Vorgabe aus robots.txt von zep.ch
 ZIEL = Path(__file__).parent / "docs" / "index.html"
+KALENDER = ZIEL.with_name("pinguins.ics")
 
 RANG_KOPF = ["Rang", "Team", "AnzahlSpiele", "Punkte", "Siege", "Remis", "Niederl.",
              "Strafen-statistik", "Punktediff.", "Tore +", "Tore -", "Tor diff."]
@@ -120,6 +122,70 @@ def startseite(spiele, heute):
             letzte or "<tr><td>Noch keine Resultate in dieser Saison.</td></tr>")
 
 
+ZEITZONE = """BEGIN:VTIMEZONE
+TZID:Europe/Zurich
+BEGIN:DAYLIGHT
+TZOFFSETFROM:+0100
+TZOFFSETTO:+0200
+TZNAME:CEST
+DTSTART:19700329T020000
+RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU
+END:DAYLIGHT
+BEGIN:STANDARD
+TZOFFSETFROM:+0200
+TZOFFSETTO:+0100
+TZNAME:CET
+DTSTART:19701025T030000
+RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU
+END:STANDARD
+END:VTIMEZONE"""
+
+
+def falte(zeile):
+    """Kalenderzeilen dürfen höchstens 75 Bytes lang sein, der Rest folgt eingerückt."""
+    teile, teil = [], ""
+    for zeichen in zeile:
+        if len((teil + zeichen).encode()) > 73:
+            teile.append(teil)
+            teil = ""
+        teil += zeichen
+    return "\r\n ".join(teile + [teil])
+
+
+def kalender(spiele, jetzt):
+    """Alle Spiele als Kalender zum Abonnieren (iCalendar, RFC 5545).
+
+    Die UID hängt an Saison und Paarung, nicht am Datum: Ein verschobenes Spiel
+    wird beim Abonnenten verschoben statt doppelt eingetragen.
+    """
+    text = lambda t: re.sub(r"([\\;,])", r"\\\1", t)
+    zeilen = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//The Pinguins//Spielplan//DE",
+              "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:The Pinguins",
+              "X-WR-TIMEZONE:Europe/Zurich", "REFRESH-INTERVAL;VALUE=DURATION:PT12H",
+              "X-PUBLISHED-TTL:PT12H", *ZEITZONE.splitlines()]
+    anzahl = {}
+    for s in spiele:
+        if not re.fullmatch(r"\d{1,2}:\d{2}", s[1]):  # Zeit noch offen: kommt erst später in den Kalender
+            continue
+        zeit = lambda uhr: datetime.strptime(f'{s[0].split(", ")[-1]} {uhr}', "%d.%m.%Y %H:%M")
+        beginn = zeit(s[1])
+        ende = zeit(s[2]) if re.fullmatch(r"\d{1,2}:\d{2}", s[2]) else beginn + timedelta(hours=2)
+        if ende <= beginn:  # Ende nach Mitternacht
+            ende += timedelta(days=1)
+        saison = beginn.year if beginn.month >= 7 else beginn.year - 1
+        paar = re.sub(r"[^a-z0-9]+", "-", f"{saison} {s[3]} {s[4]}".lower())
+        anzahl[paar] = anzahl.get(paar, 0) + 1
+        titel = f"{s[3]} – {s[4]}" + (f' {s[6].replace(" ", "")}' if s[6] else "")
+        zeilen += ["BEGIN:VEVENT", f"UID:{paar}-{anzahl[paar]}@the-pinguins.ch",
+                   f"DTSTAMP:{jetzt.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}",
+                   f"DTSTART;TZID=Europe/Zurich:{beginn:%Y%m%dT%H%M%S}",
+                   f"DTEND;TZID=Europe/Zurich:{ende:%Y%m%dT%H%M%S}",
+                   f"SUMMARY:{text(titel)}", f"LOCATION:{text(s[5])}",
+                   "DESCRIPTION:" + text("Quelle: zep.ch, ohne Gewähr. Alle Spiele: https://www.the-pinguins.ch/spiele/"),
+                   "END:VEVENT"]
+    return "\r\n".join(map(falte, zeilen + ["END:VCALENDAR"])) + "\r\n"
+
+
 def tabelle(kopf, zeilen, klasse):
     e = html.escape
     k = "".join(f"<th>{e(x)}</th>" for x in kopf)
@@ -186,7 +252,10 @@ def main():
     spiele_html = hole(BASIS + "&subtarget=gruppenspiele")
     daten = lies(rang_html, spiele_html)
     ZIEL.parent.mkdir(exist_ok=True)
-    ZIEL.write_text(seite(*daten, datetime.now()), encoding="utf-8", newline="\n")
+    jetzt = datetime.now()
+    inhalt, termine = seite(*daten, jetzt), kalender(daten[3], jetzt)  # erst beides bauen, dann schreiben
+    ZIEL.write_text(inhalt, encoding="utf-8", newline="\n")
+    KALENDER.write_text(termine, encoding="utf-8", newline="")
     print(f"{daten[0]}: {len(daten[1])} Teams, {len(daten[3])} Spiele geschrieben")
 
 
